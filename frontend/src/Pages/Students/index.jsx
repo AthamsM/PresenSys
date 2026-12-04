@@ -368,7 +368,7 @@ function Students() {
                 id="assisted-class"
                 value={selectedClassId}
                 onChange={(e) => handleSelectClass(e.target.value)}
-                className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD]"
+                className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD]"
               >
                 <option value="">Escolha uma turma...</option>
                 {classes.map((item) => (
@@ -395,7 +395,7 @@ function Students() {
                     findStudentByEnrollment(e.target.value);
                   }
                 }}
-                className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD] disabled:bg-gray-100 disabled:text-gray-400"
+                className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD] disabled:bg-gray-100 disabled:text-gray-400"
               >
                 <option value="">
                   {loadingClassStudents
@@ -496,7 +496,7 @@ function Students() {
                   onChange={(e) =>
                     handleFilterChange("startDate", e.target.value)
                   }
-                  className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
+                  className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
                 />
               </div>
 
@@ -513,7 +513,7 @@ function Students() {
                   value={filter.endDate}
                   min={filter.startDate || undefined}
                   onChange={(e) => handleFilterChange("endDate", e.target.value)}
-                  className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
+                  className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
                 />
               </div>
             </div>
