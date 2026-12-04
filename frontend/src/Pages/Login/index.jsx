@@ -1,133 +1,210 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-hot-toast";
 import Button from "../../Components/Button";
 import Input from "../../Components/Input";
-import { useForm } from "react-hook-form"
-import { useNavigate } from "react-router-dom";
 import API from "../../Controller/Api";
-import {toast, Toaster } from "react-hot-toast";
+import { isAuthenticated } from "../../Utils/auth";
 
-function Login (){
+function Login() {
+  const { register, handleSubmit } = useForm();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
-    const {register, handleSubmit} = useForm();
-    const navigate = useNavigate();
-    const [loading, setLoading] = useState(false);
-    const [viewPass, setViewPass] = useState(true);
-    const [buttonType, setButtonType] = useState("password");
-
-    function handleViewPass (view){
-
-        setViewPass(!view);
-        setButtonType(viewPass ? "txt": "password");
-        
-    }
-    
-    const submitLogin = async (data) => {
-
-        try {
-
-            setLoading(true);
-
-            const login = {
-
-                "email": data.email,
-                "password": data.password,
-
-            };
-
-            const response = await API.post("/users/login", login);
-
-            localStorage.setItem("token", response.data.token);
-            navigate("/dashboard");
-            
-        } catch (error) {
-
-            toast.error(<b>E-mail ou senha inválidos !!</b>, {id: "loginError", duration: 2500, style: { borderRadius: "0.375rem"} });
-            console.error(error);
-            
-        } finally {
-
-            setLoading(false);
-
-        }
+  useEffect(() => {
+    if (isAuthenticated()) {
+      navigate("/dashboard", { replace: true });
+      return;
     }
 
-    return(
+    if (sessionStorage.getItem("sessionExpired")) {
+      sessionStorage.removeItem("sessionExpired");
+      toast.error("Sua sessão expirou. Faça login novamente.", {
+        id: "sessionExpired",
+      });
+    } else if (sessionStorage.getItem("loggedOut")) {
+      sessionStorage.removeItem("loggedOut");
+      toast.success("Sessão encerrada com sucesso.", {
+        id: "loggedOut",
+      });
+    }
+  }, [navigate]);
 
-        <main className="h-screen w-screen flex items-center justify-center bg-[#DBEAFE]/50">
+  const submitLogin = async (data) => {
+    setErrorMessage("");
 
-            <div className="h-full w-full bg-[url(images/login-background.png)] bg-cover bg-center bg-no-repeat scale-110 blur-[0.25rem] fixed z-0"></div>
+    try {
+      setLoading(true);
 
-            <form onSubmit={handleSubmit(submitLogin)} className="p-[2rem] lg:p-[3rem] flex flex-col lg:flex-row justify-center items-center gap-x-[4rem] bg-[#DBEAFE]/90 backdrop-blur-sm border border-[#DBEAFE]/50 shadow-sm shadow-[#DBEAFE]/50 rounded-lg z-10">
+      const response = await API.post("/users/login", {
+        email: data.email.trim(),
+        password: data.password,
+      });
 
-                <img src="images/logo.svg" alt="logo" className="w-[16rem] lg:w-[24rem]"/>
+      localStorage.setItem("token", response.data.token);
+      navigate("/dashboard", { replace: true });
+    } catch (error) {
+      let message = "Ocorreu um erro ao entrar. Tente novamente.";
 
-                <div className="flex flex-col gap-y-[1.5rem] lg:gap-y-[3rem] px-[0.19rem] text-[#364153] text-[0.9rem]">
+      if (!error.response) {
+        message =
+          "Não foi possível conectar ao servidor. Verifique se o sistema está disponível.";
+      } else if ([400, 401, 404].includes(error.response.status)) {
+        message = "E-mail ou senha inválidos. Verifique seus dados e tente novamente.";
+      }
 
-                    <div className="text-center">
-                        <h1 className="hidden lg:block font-bold text-[2rem] lg:text-[3rem]">Bem-vindo(a)!</h1>
-                        <h1 className="mt-[0.5rem] font-bold text-[1rem] text-[#99A1Af]">Faça login para acessar o sistema</h1>
-                    </div>
+      setErrorMessage(message);
+      toast.error(message, { id: "loginError", duration: 3500 });
+    } finally {
+      setLoading(false);
+    }
+  };
 
-                    <div className="flex flex-col gap-y-[1.8rem] lg:gap-y-[2.5rem] text-[1rem]">
+  return (
+    <main className="min-h-screen w-full flex items-center justify-center px-4 py-6 bg-[#DBEAFE]/50 relative overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="h-full w-full bg-[url(/images/login-background.png)] bg-cover bg-center bg-no-repeat scale-110 blur-[0.25rem] fixed inset-0 z-0"
+      />
 
-                        <div>
+      <form
+        onSubmit={handleSubmit(submitLogin)}
+        className="w-full max-w-[54rem] p-6 sm:p-8 lg:p-12 flex flex-col lg:flex-row justify-center items-center gap-8 lg:gap-14 bg-[#F0F7FF]/95 backdrop-blur-md border border-white/80 shadow-xl rounded-2xl z-10"
+      >
+        <img
+          src="/images/logo.svg"
+          alt="Logo PresenSys"
+          className="w-48 sm:w-56 lg:w-80 shrink-0"
+        />
 
-                            <h1 className="font-semibold mb-[1.5rem] text-left">E-mail</h1>
-                            
-                            <Input {...register("email")} type="email" required placeholder="seu@email.com" className="w-full h-[2.5rem] px-[2.7rem] bg-[#FFFFFC] rounded-lg border-[#263238]/50 outline-[#263238] ring-[#263238]/80"
-                                leftIcon={
+        <div className="w-full max-w-sm flex flex-col gap-5 text-[#263238]">
+          <div className="text-center lg:text-left">
+            <h1 className="font-bold text-2xl sm:text-3xl lg:text-4xl text-[#263238]">
+              Bem-vindo(a)!
+            </h1>
+            <p className="mt-1.5 text-sm sm:text-base font-medium text-[#475569]">
+              Faça login para acessar o sistema
+            </p>
+          </div>
 
-                                    <img src="icons/email.svg" alt="email-icon" className="w-[1.8rem]"/>
+          {errorMessage && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-red-700"
+            >
+              {errorMessage}
+            </div>
+          )}
 
-                                }
-                            />
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="login-email"
+                className="text-sm font-semibold text-[#263238]"
+              >
+                E-mail
+              </label>
 
-                        </div>
+              <Input
+                id="login-email"
+                {...register("email")}
+                type="email"
+                required
+                autoFocus
+                autoComplete="email"
+                disabled={loading}
+                placeholder="seu@email.com"
+                className="h-11 bg-[#FFFFFC] border-[#263238]/30 focus:border-[#155DDD]"
+                leftIcon={
+                  <img
+                    src="/icons/email.svg"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-5 h-5"
+                  />
+                }
+              />
+            </div>
 
-                        <div>
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="login-password"
+                className="text-sm font-semibold text-[#263238]"
+              >
+                Senha
+              </label>
 
-                            <h1 className="font-semibold mb-[1.5rem] ">Senha</h1>
+              <Input
+                id="login-password"
+                {...register("password")}
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                disabled={loading}
+                placeholder="Digite sua senha"
+                className="h-11 bg-[#FFFFFC] border-[#263238]/30 focus:border-[#155DDD]"
+                leftIcon={
+                  <img
+                    src="/icons/key.svg"
+                    alt=""
+                    aria-hidden="true"
+                    className="w-5 h-5"
+                  />
+                }
+                rightIcon={
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                    aria-pressed={showPassword}
+                    disabled={loading}
+                    className="p-1.5 rounded-md hover:bg-gray-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#155DDD] disabled:opacity-40"
+                  >
+                    <img
+                      src={showPassword ? "/icons/eye.svg" : "/icons/eye-slash.svg"}
+                      alt=""
+                      aria-hidden="true"
+                      className="w-5 h-5"
+                    />
+                  </button>
+                }
+              />
+            </div>
+          </div>
 
-                            <Input {...register("password")} type={buttonType} required placeholder="digite sua senha" className="w-full h-[2.5rem] px-[2.7rem] bg-[#FFFFFC] rounded-lg border-[#263238]/50 outline-[#263238] ring-[#263238]/80" 
-                                
-                                leftIcon={
-                                    <img src="icons/key.svg" alt="email-icon" className="w-[1.8rem]"/>
-                                }
-
-                                rightIcon={
-                                    <Button type="button" onClick={() => (handleViewPass(viewPass))} className="w-full text-[#EBEBEB] cursor-pointer transition delay-50 duration-50 ease-in-out">
-                                        {viewPass ?
-                                            <img src="icons/eye-slash.svg" alt="email-icon" className="w-[1.5rem]"/>
-                                            : 
-                                            <img src="icons/eye.svg" alt="email-icon" className="w-[1.5rem]"/>
-                                        }
-                                    </Button>
-                                }
-                            />
-                            
-                        </div>
-
-                    </div>
-
-                    <Button type="submit" disabled={loading} className="w-full mt-[0.5rem] lg:mt-0 bg-[#347D39] hover:bg-[#3A8C40] active:bg-[#347D39] border-2 border-[#364153]/20 rounded-lg font-bold text-[1rem] text-[#EBEBEB] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-[#347D39] transition delay-50 duration-50 ease-in-out uppercase">
-                                
-                        <div className="flex justify-center items-center gap-x-[1rem]">
-                            <img src="icons/right-to.svg" alt="email-icon" className="w-[1.6rem]"/>
-                            Entrar
-                        </div>        
-                                               
-                    </Button>
-               
-                </div>
-
-            </form>
-
-            <div><Toaster/></div>
-
-        </main>
-
-    );
-
+          <Button
+            type="submit"
+            variant="success"
+            disabled={loading}
+            className="w-full h-11 mt-1 text-sm sm:text-base font-bold uppercase tracking-wide gap-2.5"
+          >
+            {loading ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"
+                />
+                <span>Entrando...</span>
+              </>
+            ) : (
+              <>
+                <img
+                  src="/icons/right-to.svg"
+                  alt=""
+                  aria-hidden="true"
+                  className="w-5 h-5"
+                />
+                <span>Entrar</span>
+              </>
+            )}
+          </Button>
+        </div>
+      </form>
+    </main>
+  );
 }
 
 export default Login;

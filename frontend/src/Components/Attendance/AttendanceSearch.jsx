@@ -1,20 +1,38 @@
 import Input from "../Input";
 
 export function AttendanceSearch({ value, onChange }) {
-
-    return (
-
-        <div className="rounded-lg w-full flex-2">
-
-            <Input type="text" value={value} placeholder="Buscar aluno..." onChange={(e) => onChange(e.target.value)} className="h-[1.9rem] pl-[2rem] pr-[0.8rem] bg-[#FFFFFC] rounded-lg border border-gray-200 focus:border-[#155DDD] outline-[#155DDD] ring-[#155DDD]/80 shadow-sm shadow-gray-300" 
-                                
-                leftIcon={
-                    <img src="icons/loupe-gray.svg" alt="email-icon" className="w-[1.4rem]"/>
-                }
-
-            />
-        </div>
-
-    );
-
+  return (
+    <div className="flex-1 min-w-0">
+      <Input
+        type="text"
+        value={value}
+        aria-label="Buscar aluno por nome ou matrícula"
+        placeholder="Buscar aluno por nome ou matrícula..."
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 bg-[#FFFFFC] border-gray-300 shadow-sm"
+        leftIcon={
+          <img
+            src="/icons/loupe-gray.svg"
+            alt=""
+            aria-hidden="true"
+            className="w-4 h-4"
+          />
+        }
+        rightIcon={
+          value ? (
+            <button
+              type="button"
+              onClick={() => onChange("")}
+              aria-label="Limpar busca"
+              className="w-6 h-6 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 inline-flex items-center justify-center cursor-pointer transition"
+            >
+              <span aria-hidden="true" className="text-base leading-none font-bold">
+                &times;
+              </span>
+            </button>
+          ) : null
+        }
+      />
+    </div>
+  );
 }

@@ -1,35 +1,57 @@
-import Button from "../../Components/Button";
 import { useNavigate } from "react-router-dom";
+import Button from "../../Components/Button";
+import { isAuthenticated } from "../../Utils/auth";
 
 function Page404() {
+  const navigate = useNavigate();
+  const loggedIn = isAuthenticated();
 
-    const navigate = useNavigate();
+  return (
+    <main className="min-h-screen w-full px-4 py-8 flex flex-col justify-center items-center gap-8 bg-[#F9FBFC] text-center">
+      <div className="flex flex-col items-center gap-4 max-w-lg">
+        <div className="flex flex-col sm:flex-row items-center gap-4">
+          <img
+            src="/images/robot.svg"
+            alt="Ilustração de robô indicando página não encontrada"
+            className="w-32 sm:w-44"
+          />
 
-    return(
-
-        <div className="h-screen w-screen flex flex-col justify-center items-center gap-y-[4rem] bg-[#FFFFFC]">
-
-
-            <div className="flex flex-col items-center gap-y-[1rem]">
-
-                <div className="flex items-center gap-x-[1rem]">
-
-                    <img src="images/robot.svg" alt="robot" className="w-[12rem]"></img>
-
-                    <h1 className="font-blokan text-[12rem] text-[#90CAF9] leading-none">404</h1> 
-
-                </div>
-                
-                <h3 className="font-blokan text-[2rem] text-[#90CAF9] leading-none uppercase">Página não encontrada ¯\_(ツ)_/¯</h3>
-            
-            </div>
-
-            <div>
-                <Button onClick={() => navigate("/dashboard")} className="bg-[#155DDD] hover:bg-[#90CAF9] active:bg-[#155DDD] rounded-lg font-bold text-[1rem] text-[#EBEBEB] uppercase hover:text-[#263238] active:text-[#EBEBEB]">Voltar ao painel</Button>
-            </div>
-
+          <h1 className="font-blokan text-7xl sm:text-9xl text-[#155DDD] leading-none">
+            404
+          </h1>
         </div>
-    )
+
+        <h2 className="text-xl sm:text-2xl font-bold text-[#263238]">
+          Página não encontrada
+        </h2>
+
+        <p className="text-sm sm:text-base text-gray-600">
+          O endereço que você tentou acessar não existe ou foi movido. Use uma
+          das opções abaixo para continuar.
+        </p>
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => navigate(-1)}
+          className="w-full sm:w-auto px-5 py-2.5 text-sm"
+        >
+          Voltar à página anterior
+        </Button>
+
+        <Button
+          type="button"
+          variant="primary"
+          onClick={() => navigate(loggedIn ? "/dashboard" : "/", { replace: true })}
+          className="w-full sm:w-auto px-5 py-2.5 text-sm"
+        >
+          {loggedIn ? "Ir para o painel" : "Ir para o login"}
+        </Button>
+      </div>
+    </main>
+  );
 }
 
 export default Page404;

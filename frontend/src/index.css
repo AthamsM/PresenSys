@@ -47,10 +47,28 @@
 
 @font-face {
     font-family: "blokan";
-    src: url("fonts/blokan.otf") format("opentype");
+    src: url("/fonts/blokan.otf") format("opentype");
 }
 
 @font-face {
     font-family: "more-sugar";
-    src: url("fonts/more-sugar.otf") format("opentype");
+    src: url("/fonts/more-sugar.otf") format("opentype");
+}
+
+@layer base {
+    input:not([type="checkbox"]):not([type="radio"]) {
+        line-height: normal;
+        vertical-align: middle;
+    }
+
+    input[type="date"] {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    input[type="date"]::-webkit-datetime-edit {
+        display: inline-flex;
+        align-items: center;
+        padding: 0;
+    }
 }

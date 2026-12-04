@@ -1,54 +1,65 @@
+export function AttendanceStats({
+  totalStudents,
+  totalPresent,
+  totalAbsent,
+  calculateAttendance,
+  loading = false,
+}) {
+  const stats = [
+    {
+      title: "Alunos",
+      value: totalStudents,
+      icon: "/icons/class-blue.svg",
+      valueClass: "text-[#263238]",
+    },
+    {
+      title: "Presentes",
+      value: totalPresent,
+      icon: "/icons/circle-check-blue.svg",
+      valueClass: "text-[#2E7D32]",
+    },
+    {
+      title: "Ausentes",
+      value: totalAbsent,
+      icon: "/icons/user-blue.svg",
+      valueClass: totalAbsent > 0 ? "text-[#C10007]" : "text-[#263238]",
+    },
+    {
+      title: "Frequência",
+      value: `${calculateAttendance}%`,
+      icon: "/icons/square-poll-blue.svg",
+      valueClass: "text-[#155DDD]",
+    },
+  ];
 
-export function AttendanceStats ({ totalStudents, totalPresent, calculateAttendance }) {
+  return (
+    <div className="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+      {stats.map((stat) => (
+        <div
+          key={stat.title}
+          className="px-3.5 py-3 flex items-center gap-3 bg-[#FFFFFC] rounded-xl border border-gray-200 shadow-sm"
+        >
+          <div className="hidden sm:flex shrink-0 w-10 h-10 rounded-lg bg-blue-50 items-center justify-center">
+            <img
+              src={stat.icon}
+              alt=""
+              aria-hidden="true"
+              className="w-6 h-6"
+            />
+          </div>
 
-    const stats = [
-
-        {
-            "title":"Alunos",
-            "value":totalStudents,
-            "icon":"icons/class-blue.svg",
-            "color": "#263238",
-        },
-        {
-            "title":"Presentes",
-            "value":totalPresent,
-            "icon":"icons/circle-check-blue.svg",
-            "color": "#00A63E",
-        },
-        {
-            "title":"Frequência",
-            "value": `${calculateAttendance}%`,
-            "icon":"icons/square-poll-blue.svg",
-            "color": "#155DDD",
-        },
-
-    ];
-
-    return (
-
-        <div className="grid grid-cols-3 gap-x-4 text-[0.8rem] sm:text-[0.9rem] text-center animate-scale-in-center [--animation-duration:0.33s]">
-
-            {stats.map((stat) => (
-
-                <div className="p-3 flex justify-center items-center gap-x-[2rem] bg-[#FFFFFC] rounded-lg border border-gray-200 shadow-md shadow-gray-300"> 
-
-                    <img src={stat.icon} alt="" className="hidden sm:block w-[2.3rem]"/>
-
-                    <div>
-                        <p className="text-gray-500">
-                            {stat.title}
-                        </p>
-
-                        <h2 className={`text-[${stat.color}] font-bold`}>
-                            {stat.value}
-                        </h2>
-                    </div>
-
-                </div>
-
-            ))}
-
+          <div className="min-w-0">
+            <p className="text-xs text-gray-500 font-medium">{stat.title}</p>
+            {loading ? (
+              <div className="h-6 w-12 bg-gray-200 rounded animate-pulse mt-1" />
+            ) : (
+              <p className={`text-lg sm:text-xl font-bold ${stat.valueClass}`}>
+                {stat.value}
+              </p>
+            )}
+          </div>
         </div>
-
-    );
+      ))}
+    </div>
+  );
 }

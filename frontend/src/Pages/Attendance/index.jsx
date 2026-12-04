@@ -1,364 +1,436 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "react-hot-toast";
 import { AttendanceHeader } from "../../Components/Attendance/AttendanceHeader";
 import { AttendanceStats } from "../../Components/Attendance/AttendanceStats";
 import { AttendanceSearch } from "../../Components/Attendance/AttendanceSearch";
 import { AttendanceActions } from "../../Components/Attendance/AttendanceActions";
 import { StudentCard } from "../../Components/Attendance/StudentCard";
-import { useSearchParams } from "react-router-dom";
 import API from "../../Controller/Api";
-import { toast, Toaster } from "react-hot-toast";
 import Modal from "../../Components/Modal";
 import Button from "../../Components/Button";
+import JustificationModal from "../../Components/JustificationModal";
+import { useUnsavedChanges } from "../../Context/useUnsavedChanges";
 
+function getTodayDateString() {
+  const today = new Date();
+  return (
+    `${today.getFullYear()}-` +
+    `${String(today.getMonth() + 1).padStart(2, "0")}-` +
+    `${String(today.getDate()).padStart(2, "0")}`
+  );
+}
 
 export default function AttendancePage() {
-    const [students, setStudents] = useState([]);
-    const [search, setSearch] = useState("");
-    const [nameClass, setNameClass] = useState(""); // pegar nome da classe para passar na chamada
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const id = searchParams.get("id");
 
-    //o ID da turma tá vindo pela url
-    const [searchParams] = useSearchParams();
-    const id = searchParams.get("id"); //o valor que vai buscar no banco da turma
- 
-    const [showModal, setShowModal] = useState(false);
-    const [selectedStudent, setSelectedStudent] = useState(null);
-    const [justification, setJustification] = useState("");
-    const [justificationType, setJustificationType] = useState("");
-    const [markAll, setMarkAll] = useState(false);
+  const { hasUnsavedChanges, setHasUnsavedChanges } = useUnsavedChanges();
 
-    useEffect(() => {
-        if (id) {
-            loadStudents(id);
-        }
-    }, [id]);
+  const [students, setStudents] = useState([]);
+  const [search, setSearch] = useState("");
+  const [nameClass, setNameClass] = useState("");
+  const [alreadyTaken, setAlreadyTaken] = useState(false);
 
-    async function loadStudents(classId) {
-        try {
+  const [loading, setLoading] = useState(Boolean(id));
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
 
-            const response = await API.get(`/class/${classId}`);
-            const today = new Date();
-            const date =
-                `${today.getFullYear()}-` +
-                `${String(today.getMonth() + 1).padStart(2, "0")}-` +
-                `${String(today.getDate()).padStart(2, "0")}`;
-            const attendanceResponse = await API.get(`/attendances/class/${classId}/${date}`);
-            const attendances = attendanceResponse.data.attendance || [];
-            const students = response.data.students.map(student => {
-                const attendance = attendances.find(item => item.studentId === student.id);
-                return {
-                    id: student.id,
-                    name: student.name,
-                    present: attendance
-                        ? attendance.present
-                        : false,
-                    justification:
-                        attendance?.excusedAbsence || null,
-                };
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
 
-            });
-            
-            setStudents(students);
-            setNameClass(response.data.grade + " " + response.data.name);
+  const handleRetryLoad = () => {
+    setLoading(true);
+    setLoadError(false);
+    setReloadTick((prev) => prev + 1);
+  };
 
-        } catch (error) {
-            console.error("Erro ao carregar alunos.", error);
-        }
+  useEffect(() => {
+    if (!id) {
+      return () => {
+        setHasUnsavedChanges(false);
+      };
     }
 
-    async function saveAttendance() {
-        try {
-            const today = new Date();
-            const date =
-                `${today.getFullYear()}-` +
-                `${String(today.getMonth() + 1).padStart(2, "0")}-` +
-                `${String(today.getDate()).padStart(2, "0")}`;
+    let active = true;
 
-            const checkResponse = await API.get(`/attendances/check/${id}/${date}`);   
-            const data = { 
-                classId: id, 
-                date, 
-                attendance: students.map((student) => ({ 
-                    studentId: student.id, 
-                    present: student.present, 
-                    justification: student.justification,
-                })), 
-            };
+    async function fetchStudents() {
+      try {
+        const date = getTodayDateString();
+        const [classRes, attendanceRes, checkRes] = await Promise.all([
+          API.get(`/class/${id}`),
+          API.get(`/attendances/class/${id}/${date}`),
+          API.get(`/attendances/check/${id}/${date}`),
+        ]);
 
+        if (!active) return;
 
-            await API.post("/attendances/", data);
-            
-            if (checkResponse.data.alreadyTaken) {
-                toast.success(<b>Frequência atualizada com sucesso!</b>, { id: "saveAttendance", duration: 2500, style: { borderRadius: "0.375rem" }});
-            } else {
-                toast.success(<b>Frequência salva com sucesso!</b>, { id: "saveAttendance", duration: 2500, style: { borderRadius: "0.375rem" }});
-            }   
+        const attendances = attendanceRes.data?.attendance || [];
+        const mapped = (classRes.data?.students || []).map((student, index) => {
+          const attendance = attendances.find(
+            (item) => item.studentId === student.id
+          );
+          return {
+            id: student.id,
+            orderNumber: index + 1,
+            name: student.name,
+            enrollment: student.enrollment || "",
+            present: attendance ? Boolean(attendance.present) : false,
+            justification: attendance?.excusedAbsence || null,
+          };
+        });
 
-        } catch (error) { 
-            console.error("Erro ao salvar a frequência:", error); 
-            toast.error(<b>Erro ao salvar a frequência!</b>);
+        setStudents(mapped);
+        setNameClass(`${classRes.data.grade} ${classRes.data.name}`);
+        setAlreadyTaken(Boolean(checkRes.data?.alreadyTaken));
+        setHasUnsavedChanges(false);
+      } catch {
+        if (!active) return;
+        setLoadError(true);
+        toast.error("Não foi possível carregar os alunos desta turma.", {
+          id: "attendanceLoadError",
+        });
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchStudents();
+
+    return () => {
+      active = false;
+      setHasUnsavedChanges(false);
+    };
+  }, [id, reloadTick, setHasUnsavedChanges]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  async function saveAttendance() {
+    if (!id || saving || students.length === 0) return;
+
+    setSaving(true);
+
+    try {
+      const date = getTodayDateString();
+      const checkResponse = await API.get(`/attendances/check/${id}/${date}`);
+
+      const payload = {
+        classId: id,
+        date,
+        attendance: students.map((student) => ({
+          studentId: student.id,
+          present: student.present,
+          justification: student.present ? null : student.justification,
+        })),
+      };
+
+      await API.post("/attendances/", payload);
+
+      const wasTaken = Boolean(checkResponse.data?.alreadyTaken);
+      setAlreadyTaken(true);
+      setHasUnsavedChanges(false);
+
+      toast.success(
+        wasTaken
+          ? "Frequência atualizada com sucesso!"
+          : "Frequência salva com sucesso!",
+        { id: "saveAttendance", duration: 2500 }
+      );
+    } catch {
+      toast.error("Erro ao salvar a frequência. Tente novamente.", {
+        id: "saveAttendanceError",
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function toggleAttendance(studentId) {
+    setStudents((current) =>
+      current.map((student) =>
+        student.id === studentId
+          ? {
+              ...student,
+              present: !student.present,
             }
-        }
-        
-    function toggleAttendance(id) {
-        setStudents(current =>
-            current.map(student => 
-                student.id === id
-
-                ? {
-                    ...student,
-                    present:!student.present,
-                    ...(student.present
-                        ? {}
-                        : {justification: null})
-                }
-                : student
-                    
-            )
-        );
-    }
-    
-    function openJustificationModal(student) {
-        setSelectedStudent(student);
-        const current = student.justification || "";
-
-        if (current.startsWith("Atestado - ")) {
-            setJustificationType("Atestado");
-            setJustification(current.replace("Atestado - ", ""));
-        } else if (current.startsWith("Autorização - ")) {
-            setJustificationType("Autorização");
-            setJustification(current.replace("Autorização - ", ""));
-        } else {
-            setJustificationType("");
-            setJustification(current);
-        }
-
-        setShowModal(true);
-    }
-    
-    function confirmAbsence() {
-        if (!selectedStudent) return;
-
-        const text = justification.trim();
-
-        if (text && !justificationType) {
-            toast.error("Selecione se é Atestado ou Autorização!");
-            return;
-        }
-
-        const finalJustification = text ? `${justificationType} - ${text}` : null;
-
-        setStudents(current =>
-            current.map(student =>
-                student.id === selectedStudent.id
-                    ? {
-                        ...student,
-                        justification: finalJustification
-                    }
-                    : student
-            )
-        );
-
-        closeModal();
-    }
-    
-    function closeModal() {
-        setShowModal(false);
-        setSelectedStudent(null);
-        setJustification("");
-        setJustificationType("");
-    }
-
-    function markAllPresent() {
-
-        setStudents((currentStateStudents) =>
-            currentStateStudents.map((student) => ({
-                ...student,
-                present: !markAll,
-            }))
-        );
-
-        setMarkAll(!markAll);
-
-    }
-
-    const filterStudents = students.filter((student) =>
-        student.name
-            .toLowerCase()
-            .includes(search.toLowerCase())
+          : student
+      )
     );
+    setHasUnsavedChanges(true);
+  }
 
-    const totalStudents = students.length;
+  function handleSaveJustification(finalJustification) {
+    if (!selectedStudent) return;
 
-    const totalPresent = students.filter(
-        (student) => student.present
-    ).length;
+    setStudents((current) =>
+      current.map((student) =>
+        student.id === selectedStudent.id
+          ? { ...student, justification: finalJustification }
+          : student
+      )
+    );
+    setHasUnsavedChanges(true);
+    setSelectedStudent(null);
 
-    const calculateAttendance =
-        totalStudents === 0
-            ? 0
-            : Math.round(
-                (totalPresent / totalStudents) * 100
-            );
+    toast.success(
+      finalJustification
+        ? "Justificativa aplicada. Clique em Salvar chamada para confirmar."
+        : "Justificativa removida. Clique em Salvar chamada para confirmar.",
+      { id: "justificationLocal", duration: 2500 }
+    );
+  }
 
+  const allPresent = useMemo(
+    () => students.length > 0 && students.every((student) => student.present),
+    [students]
+  );
+
+  function toggleMarkAll() {
+    const nextPresent = !allPresent;
+    setStudents((current) =>
+      current.map((student) => ({
+        ...student,
+        present: nextPresent,
+      }))
+    );
+    setHasUnsavedChanges(true);
+  }
+
+  function handleBack() {
+    if (hasUnsavedChanges) {
+      setLeaveModalOpen(true);
+      return;
+    }
+    navigate("/classes");
+  }
+
+  function confirmLeave() {
+    setLeaveModalOpen(false);
+    setHasUnsavedChanges(false);
+    navigate("/classes");
+  }
+
+  const filteredStudents = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return students;
+    return students.filter(
+      (student) =>
+        student.name.toLowerCase().includes(term) ||
+        student.enrollment.toLowerCase().includes(term)
+    );
+  }, [search, students]);
+
+  const totalStudents = students.length;
+  const totalPresent = students.filter((student) => student.present).length;
+  const totalAbsent = totalStudents - totalPresent;
+  const calculateAttendance =
+    totalStudents === 0 ? 0 : Math.round((totalPresent / totalStudents) * 100);
+
+  if (!id) {
     return (
-
-        <div className="h-full flex flex-col justify-stretch gap-y-3.5">
-
-            <AttendanceHeader nameClass={nameClass}/>
-
-            <AttendanceStats totalStudents={totalStudents} totalPresent={totalPresent} calculateAttendance={calculateAttendance}/>
-
-            <div className="w-full flex justify-between items-center gap-3">
-
-                <AttendanceSearch value={search} onChange={setSearch}/>
-                <AttendanceActions onMarkAll={markAllPresent}/>
-
-            </div>
-
-            <div className="overflow-y-auto bg-[#FFFFFC] rounded-lg shadow-md shadow-gray-300 divide-y-[0.114rem] divide-[#D1D5DC] scrollbar-thumb-[#155DDD]/80 scrollbar-track-[#99A1AF]/10 scrollbar-thin">
-
-                {filterStudents.map(
-                    (student, index) => (
-                        <StudentCard
-                            key={student.id}
-                            student={student}
-                            index={index}
-                            onToggle={toggleAttendance}
-                            onJustify={openJustificationModal}
-                        />
-                    )
-                )}
-
-            </div>
-
-            <div className="text-end">
-                <Button onClick={saveAttendance} className="px-[0.5rem] py-[0.2rem] bg-[#347D39] hover:bg-[#499E4E] active:bg-[#347D39] rounded-lg font-bold text-[1rem] text-[#EBEBEB] cursor-pointer transition delay-50 duration-50 ease-in-out shadow-sm shadow-gray-300">
-                                    
-                    <div className="flex justify-center items-center gap-x-[0.4rem] text-[0.9rem]">
-                        <img src="icons/save-w.svg" alt="email-icon" className="w-[1.5rem]"/>
-                        Salvar chamada
-                    </div>        
-                                                
-                </Button>
-            </div>
-
-            <Toaster />
-
-            <Modal open={showModal} setOpen={(open) => { if (!open) closeModal(); }} className="w-[92vw] max-w-md max-h-[90vh] p-4 sm:p-6 bg-[#F9FBFC] overflow-y-auto  rounded-lg animate-scale-in-center"> 
-                <div className="flex flex-col">
-                    <div className="mb-4 sm:mb-5">
-                        <h2 className="text-lg sm:text-xl font-bold text-gray-900">
-                            Justificar falta
-                        </h2>
-                        <p className="text-xs sm:text-sm text-gray-500 mt-1">
-                            Adicione, altere ou remova a justificativa da falta.
-                        </p>
-                    </div>
-
-                    <div className="bg-[#FFFFFC] border border-gray-200 shadow-md shadow-gray-300 rounded-lg p-3.5 sm:p-4 mb-4 sm:mb-5 text-xs sm:text-sm">
-                        <div className="flex justify-between items-center gap-3">
-                            <span className="text-gray-500 shrink-0">Aluno</span>
-                            <span className="font-semibold text-gray-800 text-right truncate">
-                                {selectedStudent?.name}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="mb-4 sm:mb-5">
-                        <label className="block text-xs sm:text-sm font-semibold text-gray-800 mb-1.5 sm:mb-2">
-                            Justificativa
-                        </label>
-
-                        <textarea
-                            rows={3}
-                            value={justification}
-                            onChange={(e) => {
-                                setJustification(e.target.value);
-                                if (!e.target.value.trim()) {
-                                    setJustificationType("");
-                                }
-                            }}
-                            placeholder="Digite o motivo (ex: consulta médica, dor de cabeça...)"
-                            className="w-full p-3 bg-[#FFFFFC] border border-gray-200 shadow-md shadow-gray-300 rounded-lg resize-none outline-none focus:border-[#155DDD] text-xs sm:text-sm"
-                        />
-
-                        <div className="mt-3">
-                            <label className="block text-xs font-semibold text-gray-600 mb-1.5">
-                                Tipo de Comprovante:
-                            </label>
-
-                            <div className="grid grid-cols-2 gap-2 ">
-                                <label
-                                    className={`flex items-center justify-center gap-2 p-2 sm:p-2.5 rounded-lg border shadow-md shadow-gray-300 text-xs sm:text-sm font-medium transition cursor-pointer select-none ${
-                                        !justification.trim()
-                                            ? "opacity-40 bg-gray-100 border-gray-200 cursor-not-allowed text-gray-400"
-                                            : justificationType === "Atestado"
-                                            ? "border-[#155DDD] bg-blue-50 text-[#155DDD] font-bold"
-                                            : "border-gray-200 hover:bg-gray-50 text-gray-700"
-                                    }`}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="justificationType"
-                                        value="Atestado"
-                                        checked={justificationType === "Atestado"}
-                                        onChange={(e) => setJustificationType(e.target.value)}
-                                        disabled={!justification.trim()}
-                                        className="hidden"
-                                    />
-                                    <span>Atestado</span>
-                                </label>
-
-                                <label
-                                    className={`flex items-center justify-center gap-2 p-2 sm:p-2.5 rounded-lg border shadow-md shadow-gray-300 text-xs sm:text-sm font-medium transition cursor-pointer select-none ${
-                                        !justification.trim()
-                                            ? "opacity-40 bg-gray-100 border-gray-200 cursor-not-allowed text-gray-400"
-                                            : justificationType === "Autorização"
-                                            ? "border-[#155DDD] bg-blue-50 text-[#155DDD] font-bold"
-                                            : "border-gray-200 hover:bg-gray-50 text-gray-700"
-                                    }`}
-                                >
-                                    <input
-                                        type="radio"
-                                        name="justificationType"
-                                        value="Autorização"
-                                        checked={justificationType === "Autorização"}
-                                        onChange={(e) => setJustificationType(e.target.value)}
-                                        disabled={!justification.trim()}
-                                        className="hidden"
-                                    />
-                                    <span>Autorização</span>
-                                </label>
-                            </div>
-
-                            <p className="text-[11px] sm:text-xs text-gray-400 mt-1.5 leading-relaxed">
-                                {!justification.trim()
-                                    ? "Digite um motivo acima para liberar a escolha do tipo."
-                                    : !justificationType
-                                    ? "Selecione o tipo para concluir a justificativa."
-                                    : `Será salvo como: "${justificationType} - ${justification.trim()}"`}
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="flex gap-2 sm:gap-3 ">
-                        <button
-                            onClick={closeModal}
-                            className="flex-1 py-2 sm:py-2.5 bg-[#FFFFFC] border border-gray-200 shadow-md shadow-gray-300 rounded-lg font-semibold text-xs sm:text-sm text-gray-600 hover:bg-gray-50 hover:cursor-pointer transition"
-                        >
-                            Cancelar
-                        </button>
-                        <button
-                            onClick={confirmAbsence}
-                            disabled={justification.trim().length >= 0 && !justificationType}
-                            className="flex-1 bg-[#155DDD] not-disabled:hover:bg-[#5B90EC] not-disabled:active:bg-[#133069] border border-gray-200 shadow-md shadow-gray-300 rounded-lg font-bold text-xs sm:text-sm text-white py-2 sm:py-2.5 hover:cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition"
-                        >
-                            Confirmar
-                        </button>
-                    </div>
-                </div>
-            </Modal>
-
+      <div className="h-full flex items-center justify-center">
+        <div className="max-w-md w-full bg-white border border-gray-200 rounded-xl p-8 text-center shadow-sm space-y-3">
+          <h1 className="text-xl font-bold text-[#263238]">
+            Nenhuma turma selecionada
+          </h1>
+          <p className="text-sm text-gray-500">
+            Para realizar a chamada, selecione primeiro uma turma na tela de
+            Turmas.
+          </p>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => navigate("/classes")}
+            className="px-5 py-2.5 text-sm"
+          >
+            Ir para Turmas
+          </Button>
         </div>
+      </div>
     );
+  }
+
+  return (
+    <div className="h-full flex flex-col gap-3 overflow-y-auto md:overflow-hidden pr-1 md:pr-0 scrollbar-thumb-[#155DDD]/80 scrollbar-track-[#99A1AF]/10 scrollbar-thin">
+      <AttendanceHeader
+        nameClass={nameClass}
+        alreadyTaken={alreadyTaken}
+        hasUnsavedChanges={hasUnsavedChanges}
+        loading={loading}
+        onBack={handleBack}
+      />
+
+      <AttendanceStats
+        totalStudents={totalStudents}
+        totalPresent={totalPresent}
+        totalAbsent={totalAbsent}
+        calculateAttendance={calculateAttendance}
+        loading={loading}
+      />
+
+      <div className="shrink-0 w-full flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <AttendanceSearch value={search} onChange={setSearch} />
+        <AttendanceActions
+          allPresent={allPresent}
+          disabled={loading || students.length === 0}
+          onMarkAll={toggleMarkAll}
+        />
+      </div>
+
+      <div className="md:flex-1 md:min-h-0 md:overflow-y-auto bg-[#FFFFFC] rounded-xl border border-gray-200 shadow-sm divide-y divide-gray-200 scrollbar-thumb-[#155DDD]/80 scrollbar-track-[#99A1AF]/10 scrollbar-thin">
+        {loading ? (
+          <div className="p-4 space-y-3 animate-pulse">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="flex items-center justify-between py-2 border-b border-gray-100 last:border-0"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-full bg-gray-200" />
+                  <div className="space-y-1.5">
+                    <div className="h-4 w-40 bg-gray-200 rounded" />
+                    <div className="h-3 w-20 bg-gray-100 rounded" />
+                  </div>
+                </div>
+                <div className="h-7 w-14 rounded-full bg-gray-200" />
+              </div>
+            ))}
+          </div>
+        ) : loadError ? (
+          <div className="p-8 text-center space-y-3">
+            <p className="text-base font-semibold text-[#263238]">
+              Erro ao carregar a lista de alunos.
+            </p>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={handleRetryLoad}
+              className="px-4 py-2 text-sm"
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        ) : students.length === 0 ? (
+          <div className="p-8 text-center text-gray-500">
+            <p className="font-semibold text-[#263238]">
+              Nenhum aluno cadastrado nesta turma.
+            </p>
+          </div>
+        ) : filteredStudents.length === 0 ? (
+          <div className="p-8 text-center space-y-2.5">
+            <p className="font-semibold text-[#263238]">
+              Nenhum aluno encontrado para &ldquo;{search}&rdquo;.
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setSearch("")}
+              className="px-4 py-1.5 text-xs sm:text-sm"
+            >
+              Limpar busca
+            </Button>
+          </div>
+        ) : (
+          filteredStudents.map((student) => (
+            <StudentCard
+              key={student.id}
+              student={student}
+              orderNumber={student.orderNumber}
+              onToggle={toggleAttendance}
+              onJustify={setSelectedStudent}
+            />
+          ))
+        )}
+      </div>
+
+      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+        <p className="text-xs text-gray-500">
+          {hasUnsavedChanges
+            ? "Você fez alterações nesta chamada. Lembre-se de salvar."
+            : alreadyTaken
+              ? "Todas as alterações desta chamada estão salvas."
+              : "Marque os alunos presentes e clique em Salvar chamada."}
+        </p>
+
+        <Button
+          type="button"
+          variant="success"
+          disabled={saving || loading || students.length === 0}
+          onClick={saveAttendance}
+          className="px-5 py-2.5 text-sm font-bold gap-2 self-stretch sm:self-auto"
+        >
+          {saving ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="inline-block w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin"
+              />
+              <span>Salvando...</span>
+            </>
+          ) : (
+            <>
+              <img
+                src="/icons/save-w.svg"
+                alt=""
+                aria-hidden="true"
+                className="w-5 h-5"
+              />
+              <span>{alreadyTaken ? "Atualizar chamada" : "Salvar chamada"}</span>
+            </>
+          )}
+        </Button>
+      </div>
+
+      <JustificationModal
+        open={Boolean(selectedStudent)}
+        onClose={() => setSelectedStudent(null)}
+        onSave={handleSaveJustification}
+        studentName={selectedStudent?.name || ""}
+        initialValue={selectedStudent?.justification || ""}
+        confirmLabel="Confirmar"
+      />
+
+      <Modal
+        open={leaveModalOpen}
+        setOpen={setLeaveModalOpen}
+        showCloseButton
+        title="Sair sem salvar?"
+        subtitle="Você alterou a chamada de hoje e ainda não salvou. Deseja voltar para Turmas perdendo essas alterações?"
+        className="max-w-sm"
+      >
+        <div className="flex gap-2.5 pt-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setLeaveModalOpen(false)}
+            className="flex-1 text-sm"
+          >
+            Continuar na chamada
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            onClick={confirmLeave}
+            className="flex-1 text-sm"
+          >
+            Sair sem salvar
+          </Button>
+        </div>
+      </Modal>
+    </div>
+  );
 }
