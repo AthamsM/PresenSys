@@ -121,7 +121,7 @@ class AttendanceRepository {
 
       student: students.find(student => student.id === fouls.studentId),
       fouls: fouls._count.studentId,
-      presences: presences.find(presence => presence.studentId === fouls.studentId)._count.studentId,
+      presences: presences.find(presence => presence.studentId === fouls.studentId)?._count.studentId ?? 0,
 
     }));
 
