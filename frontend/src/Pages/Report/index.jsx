@@ -6,6 +6,7 @@ import Input from "../../Components/Input";
 import Modal from "../../Components/Modal";
 import { formatDate } from "../../Utils/formatDate";
 import { reportsCSV } from "../../Utils/reportsCSV";
+import { reportsPDF } from "../../Utils/reportsPDF";
 
 function toISODate(date) {
   return (
@@ -61,6 +62,7 @@ function Report() {
 
   const [tableSearch, setTableSearch] = useState("");
   const [sortBy, setSortBy] = useState("fouls_desc");
+  const [onlyWithFouls, setOnlyWithFouls] = useState(false);
 
   const [className, setClassName] = useState([]);
   const [classGrade, setClassGrade] = useState([]);
@@ -154,24 +156,19 @@ function Report() {
     setOpenModal(true);
   }
 
-  function generateReportsCSV() {
-    if (datas.length === 0) return;
-    reportsCSV(datas, `relatorio_${filter.startDate}_${filter.endDate}.csv`);
-    toast.success("Relatório CSV exportado com sucesso!", {
-      id: "csvExported",
-    });
-  }
-
   const displayedDatas = useMemo(() => {
     const term = tableSearch.trim().toLowerCase();
-    const filtered = term
-      ? datas.filter(
-          (item) =>
-            item.name?.toLowerCase().includes(term) ||
-            item.grade?.toLowerCase().includes(term) ||
-            item.class?.toLowerCase().includes(term)
-        )
-      : datas;
+    const filtered = datas.filter((item) => {
+      if (onlyWithFouls && Number(item.foul || 0) <= 0) {
+        return false;
+      }
+      if (!term) return true;
+      return (
+        item.name?.toLowerCase().includes(term) ||
+        item.grade?.toLowerCase().includes(term) ||
+        item.class?.toLowerCase().includes(term)
+      );
+    });
 
     return [...filtered].sort((a, b) => {
       if (sortBy === "fouls_desc") {
@@ -182,10 +179,38 @@ function Report() {
       }
       return (a.name || "").localeCompare(b.name || "", "pt-BR");
     });
-  }, [datas, sortBy, tableSearch]);
+  }, [datas, onlyWithFouls, sortBy, tableSearch]);
+
+  function generateReportsCSV() {
+    if (displayedDatas.length === 0) return;
+    reportsCSV(
+      displayedDatas,
+      `relatorio_${filter.startDate}_${filter.endDate}.csv`
+    );
+    toast.success("Relatório CSV exportado com sucesso!", {
+      id: "csvExported",
+    });
+  }
+
+  function generateReportsPDF() {
+    if (displayedDatas.length === 0) return;
+    reportsPDF(
+      displayedDatas,
+      {
+        startDate: filter.startDate,
+        endDate: filter.endDate,
+        grade: filter.grade,
+        className: filter.class,
+      },
+      `relatorio_${filter.startDate}_${filter.endDate}.pdf`
+    );
+    toast.success("Relatório PDF exportado com sucesso!", {
+      id: "pdfExported",
+    });
+  }
 
   const summary = useMemo(() => {
-    return datas.reduce(
+    return displayedDatas.reduce(
       (acc, item) => ({
         students: acc.students + 1,
         fouls: acc.fouls + Number(item.foul || 0),
@@ -193,7 +218,7 @@ function Report() {
       }),
       { students: 0, fouls: 0, excused: 0 }
     );
-  }, [datas]);
+  }, [displayedDatas]);
 
   return (
     <div className="h-full flex flex-col gap-4 overflow-y-auto lg:overflow-hidden pr-1 lg:pr-0 pb-2 lg:pb-0 scrollbar-thumb-[#155DDD]/80 scrollbar-track-[#99A1AF]/10 scrollbar-thin">
@@ -207,20 +232,37 @@ function Report() {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="primary"
-          disabled={datas.length === 0}
-          onClick={generateReportsCSV}
-          title={
-            datas.length === 0
-              ? "Faça uma consulta com resultados para exportar o CSV"
-              : "Exportar tabela atual em formato CSV"
-          }
-          className="px-4 py-2 text-xs sm:text-sm font-bold self-start sm:self-auto"
-        >
-          Exportar CSV
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={displayedDatas.length === 0}
+            onClick={generateReportsPDF}
+            title={
+              displayedDatas.length === 0
+                ? "Faça uma consulta com resultados para exportar o PDF"
+                : "Exportar lista atual em formato PDF"
+            }
+            className="px-4 py-2 text-xs sm:text-sm font-bold border-[#155DDD]/40 text-[#155DDD] hover:bg-blue-50"
+          >
+            Exportar PDF
+          </Button>
+
+          <Button
+            type="button"
+            variant="primary"
+            disabled={displayedDatas.length === 0}
+            onClick={generateReportsCSV}
+            title={
+              displayedDatas.length === 0
+                ? "Faça uma consulta com resultados para exportar o CSV"
+                : "Exportar tabela atual em formato CSV"
+            }
+            className="px-4 py-2 text-xs sm:text-sm font-bold"
+          >
+            Exportar CSV
+          </Button>
+        </div>
       </div>
 
       <form
@@ -239,7 +281,7 @@ function Report() {
               id="report-grade"
               value={filter.grade}
               onChange={(e) => setFilter({ ...filter, grade: e.target.value })}
-              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
+              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
             >
               <option value="">Todas</option>
               {classGrade.map((gradeClass) => (
@@ -261,7 +303,7 @@ function Report() {
               id="report-class"
               value={filter.class}
               onChange={(e) => setFilter({ ...filter, class: e.target.value })}
-              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
+              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
             >
               <option value="">Todas</option>
               {className.map((nameClass) => (
@@ -287,7 +329,7 @@ function Report() {
               onChange={(e) =>
                 setFilter({ ...filter, startDate: e.target.value })
               }
-              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
+              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
             />
           </div>
 
@@ -306,7 +348,7 @@ function Report() {
               onChange={(e) =>
                 setFilter({ ...filter, endDate: e.target.value })
               }
-              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
+              className="h-10 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD] focus:ring-2 focus:ring-[#155DDD]/25"
             />
           </div>
 
@@ -405,7 +447,23 @@ function Report() {
                 </span>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+                <label
+                  className={`h-9 px-3 rounded-lg border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer select-none transition ${
+                    onlyWithFouls
+                      ? "bg-blue-50 border-[#155DDD] text-[#155DDD]"
+                      : "bg-white border-gray-300 text-[#263238] hover:bg-gray-50"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={onlyWithFouls}
+                    onChange={(e) => setOnlyWithFouls(e.target.checked)}
+                    className="accent-[#155DDD] w-4 h-4 cursor-pointer"
+                  />
+                  <span>Apenas com faltas</span>
+                </label>
+
                 <Input
                   type="text"
                   value={tableSearch}
@@ -440,7 +498,7 @@ function Report() {
                   aria-label="Ordenar resultados"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="h-9 border border-gray-300 bg-white rounded-lg px-2.5 text-xs sm:text-sm text-[#263238] outline-none focus:border-[#155DDD]"
+                  className="h-9 border border-gray-300 bg-white rounded-lg px-2.5 py-0 text-xs sm:text-sm leading-none text-[#263238] outline-none focus:border-[#155DDD]"
                 >
                   <option value="fouls_desc">Mais faltas primeiro</option>
                   <option value="fouls_asc">Menos faltas primeiro</option>
@@ -451,8 +509,23 @@ function Report() {
 
             <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto px-3 pb-3 scrollbar-thumb-[#155DDD]/80 scrollbar-track-[#99A1AF]/10 scrollbar-thin">
               {displayedDatas.length === 0 ? (
-                <div className="p-8 text-center text-sm text-gray-500">
-                  Nenhum aluno corresponde a &ldquo;{tableSearch}&rdquo;.
+                <div className="p-8 text-center space-y-2.5">
+                  <p className="text-sm text-gray-500">
+                    {tableSearch.trim()
+                      ? `Nenhum aluno encontrado para "${tableSearch}"${onlyWithFouls ? " com faltas no período" : ""}.`
+                      : "Nenhum aluno possui faltas no período selecionado."}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setOnlyWithFouls(false);
+                      setTableSearch("");
+                    }}
+                    className="px-4 py-1.5 text-xs sm:text-sm"
+                  >
+                    Mostrar todos os alunos
+                  </Button>
                 </div>
               ) : (
                 <>
