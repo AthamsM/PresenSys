@@ -1,14 +1,20 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import routes from './routes/index.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 
-dotenv.config();
-
 const app = express();
 
-app.use(cors()); 
+const allowedOrigins = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.split(',').map((origin) => origin.trim().replace(/\/$/, ''))
+  : null;
+
+app.use(
+  cors({
+    origin: allowedOrigins || true,
+  })
+);
 
 app.use(express.json());
 

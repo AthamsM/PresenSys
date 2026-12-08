@@ -3,7 +3,11 @@ import jwt from 'jsonwebtoken'
 
 class JwtService {
 
-    #secretKey = crypto.randomBytes(32).toString("hex");
+    #fallbackKey = crypto.randomBytes(32).toString("hex");
+
+    #getSecretKey() {
+        return process.env.JWT_SECRET || this.#fallbackKey;
+    }
 
     generateToken(data) {
 
@@ -14,7 +18,7 @@ class JwtService {
             role: data.role
         };
 
-        const token = jwt.sign(user, this.#secretKey, {expiresIn: '12h'});
+        const token = jwt.sign(user, this.#getSecretKey(), {expiresIn: '12h'});
 
         return token;
     }
@@ -23,7 +27,7 @@ class JwtService {
 
         try {
             
-            return jwt.verify(token, this.#secretKey);
+            return jwt.verify(token, this.#getSecretKey());
 
         } catch {
 

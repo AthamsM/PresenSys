@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "postinstall": "prisma generate",
     "prisma:migrate": "npx prisma migrate dev --schema=./prisma/schema.prisma",
     "prisma:studio": "npx prisma studio --schema=./prisma/schema.prisma",
     "test": "vitest run"
